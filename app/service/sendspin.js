@@ -17,7 +17,7 @@ var mdns = require('./mdns.js');
 var ClockSync = require('./clock.js').ClockSync;
 var Config = require('./config.js');
 
-var VERSION = '0.1.7';
+var VERSION = '0.1.8';
 var PCM_BYTES_PER_S = 48000 * 2 * 2;
 var BUFFER_CAPACITY = PCM_BYTES_PER_S * 8;     // MA would send up to 30 s ahead; 8 s of PCM is plenty and keeps memory low
 var LEAD_SCREEN_UP_MS = 600;                    // relay + decode + Web Audio start

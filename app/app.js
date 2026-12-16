@@ -248,15 +248,7 @@
         var spec = $('spec');
         for (var i = 0; i < BANDS; i++) { var b = document.createElement('i'); spec.appendChild(b); bars.push(b); }
     })();
-    // Two ways of handing the bars to the compositor (viz.js), switched with up/down on the remote and remembered.
-    var VIZ_KEY = 'sendspin-tv.viz';
-    function savedVizMode() { try { return localStorage.getItem(VIZ_KEY) || 'solo'; } catch (e) { return 'solo'; } }
-    var viz = new window.Viz({bars: bars, glow: $('glow'), toPerf: toPerf, delayMs: audio.delayMs, mode: savedVizMode()});
-    function setVizMode(mode) {
-        viz.setMode(mode);
-        try { localStorage.setItem(VIZ_KEY, viz.mode); } catch (e) { /* not kept: fine */ }
-        toast(viz.mode === 'solo' ? 'Полоски: новый способ' : 'Полоски: прежний способ');
-    }
+    var viz = new window.Viz({bars: bars, glow: $('glow'), toPerf: toPerf, delayMs: audio.delayMs});
 
     // How late the page's timer runs: the page thread's own stalls, for the stats line.
     var steps = 0, stepGap = 0, lastStep = 0;
@@ -291,8 +283,7 @@
     document.addEventListener('click', wake);
     document.addEventListener('keydown', wake, true);
     document.addEventListener('keydown', function (e) {
-        var name = KEYS[e.keyCode] || ({13: 'Enter', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 10009: 'Back', 8: 'Back', 27: 'Back',
-            32: 'Enter'})[e.keyCode];
+        var name = KEYS[e.keyCode] || ({13: 'Enter', 37: 'Left', 39: 'Right', 10009: 'Back', 8: 'Back', 27: 'Back', 32: 'Enter'})[e.keyCode];
         switch (name) {
         case 'Enter': case 'MediaPlayPause':
             command(st.mode === 'playing' ? 'pause' : 'play', st.mode === 'playing' ? 'Пауза' : 'Играть'); break;
@@ -300,8 +291,6 @@
         case 'MediaPause': case 'MediaStop': command('pause', 'Пауза'); break;
         case 'Right': case 'MediaTrackNext': case 'MediaFastForward': case 'ChannelUp': command('next', 'Дальше'); break;
         case 'Left': case 'MediaTrackPrevious': case 'MediaRewind': case 'ChannelDown': command('previous', 'Назад'); break;
-        case 'Up': setVizMode('solo'); break;
-        case 'Down': setVizMode('pieces'); break;
         case 'Back': send({type: 'dismiss'}); quit(); break;
         default: return;
         }
@@ -346,7 +335,7 @@
         m.fps = Math.round(steps * 1000 / (t - statsAt));
         m.gapMs = Math.round(stepGap);
         var v = viz.takeStats();
-        m.pieces = v.segments; m.piecesLate = v.late; m.slackMs = v.slack === null ? null : Math.round(v.slack); m.viz = viz.mode;
+        m.pieces = v.segments; m.piecesLate = v.late; m.slackMs = v.slack === null ? null : Math.round(v.slack);
         m.view = window.innerWidth + 'x' + window.innerHeight + '@' + (window.devicePixelRatio || 1);
         if (audio.ctx) m.rate_hz = audio.ctx.sampleRate;
         steps = 0; stepGap = 0; statsAt = t;
