@@ -4,7 +4,8 @@
 // is drawn from it frame by frame. The audio arrives about a second before it is heard, so the bars are worked out ahead:
 // an FFT of the PCM itself 30 times a second of audio, handed over in half-second pieces as Web Animations (keyframes of
 // transform/opacity, linear in between) whose start is the moment that audio is heard. The compositor plays them on its
-// own thread at 60 fps; the page only has to keep half a second ahead.
+// own thread at 60 fps; the page only has to keep half a second ahead. Chrome takes an animation to the compositor only
+// while it is the element's one running animation of that property, hence the 'solo' way below.
 (function (root) {
     'use strict';
 
@@ -59,8 +60,10 @@
         this.mag = new Float32Array(N / 2);
         this.shown = new Float32Array(this.n);
         this.glowShown = 0;
-        this.live = [];                       // animation pieces still running: {start, end, anims}
-        this.stats = {segments: 0, late: 0};
+        this.live = [];                       // pieces still needed: {start, end, keys, glowKeys, anims, rest, shown, glow}
+        this.mode = options.mode === 'pieces' ? 'pieces' : 'solo';
+        this.solo = [];                       // 'solo': the one animation each bar (and the glow) has
+        this.stats = {segments: 0, late: 0, slack: null};
         this.format = null;
         this.reset();
     }
@@ -85,12 +88,15 @@
     // where the piece on screen leaves them, and the next audio starts a fresh timeline.
     Viz.prototype.clear = function () {
         var now = root.performance.now();
+        var popped = false;
         while (this.live.length > 1 && this.live[this.live.length - 1].start > now) {
             var gone = this.live.pop();
             for (var i = 0; i < gone.anims.length; i++) gone.anims[i].cancel();
+            popped = true;
         }
         var last = this.live[this.live.length - 1];
         if (last) { this.shown.set(last.shown); this.glowShown = last.glow; }
+        if (popped && this.mode === 'solo') this.build();
         this.reset();
         this.settle();
     };
@@ -182,18 +188,89 @@
         }
     };
 
-    Viz.prototype.play = function (start, dur, keys, glowKeys) {
-        var anims = [], opts = {duration: dur, easing: 'linear', fill: 'forwards'};
-        try {
-            for (var b = 0; b < this.n; b++) anims.push(this.bars[b].animate(keys[b], opts));
-            anims.push(this.glow.animate(glowKeys, opts));
-        } catch (e) { return; }                                     // no Web Animations: the bars stay at rest
-        for (var i = 0; i < anims.length; i++) anims[i].startTime = start;
-        this.stats.segments++;
-        if (start < root.performance.now()) this.stats.late++;
-        this.live.push({start: start, end: start + dur, anims: anims, rest: false,
-            shown: new Float32Array(this.shown), glow: this.glowShown});
+    Viz.prototype.play = function (start, dur, keys, glowKeys, rest) {
+        var now = root.performance.now(), prev = this.live[this.live.length - 1];
+        if (!rest) {
+            this.stats.segments++;
+            if (start < now) this.stats.late++;
+            // how long the screen could have gone on without this piece
+            if (prev && !prev.rest) this.stats.slack = Math.min(this.stats.slack === null ? 1e9 : this.stats.slack, prev.end - now);
+        }
+        var piece = {start: start, end: start + dur, keys: keys, glowKeys: glowKeys, anims: [], rest: !!rest,
+            shown: new Float32Array(this.shown), glow: this.glowShown};
+        this.live.push(piece);
+        if (this.mode === 'pieces') this.animatePiece(piece);
+        else this.build();
         this.prune();
+    };
+
+    // 'pieces': each piece is an animation of its own, laid on top of the one before. Two animations of one property on one
+    // element at once is more than the compositor takes, so the page's thread draws these, every frame.
+    Viz.prototype.animatePiece = function (piece) {
+        var anims = [], opts = {duration: piece.end - piece.start, easing: 'linear', fill: 'forwards'};
+        try {
+            for (var b = 0; b < this.n; b++) anims.push(this.bars[b].animate(piece.keys[b], opts));
+            anims.push(this.glow.animate(piece.glowKeys, opts));
+        } catch (e) { return; }                                     // no Web Animations: the bars stay at rest
+        for (var i = 0; i < anims.length; i++) anims[i].startTime = piece.start;
+        piece.anims = anims;
+    };
+
+    // 'solo': each bar and the glow has just one animation, from the piece on screen to the last one worked out; a new
+    // piece replaces it with one that carries on from the same frames. One animation at a time is what the compositor
+    // takes, so it plays them on its own; the page's thread only has to come by twice a second, and has the rest of the
+    // pieces already handed over (most of a second) to be late by.
+    Viz.prototype.build = function () {
+        var i, b, k, p;
+        for (i = 0; i < this.solo.length; i++) this.solo[i].cancel();
+        this.solo = [];
+        // the frames' times, each piece taking over from its own start
+        var times = [], from = [];
+        for (p = 0; p < this.live.length; p++) {
+            var pc = this.live[p], cnt = pc.glowKeys.length, step = (pc.end - pc.start) / (cnt - 1);
+            while (times.length && times[times.length - 1] >= pc.start - 1) { times.pop(); from.pop(); }
+            for (k = 0; k < cnt; k++) { times.push(pc.start + k * step); from.push(p * 1024 + k); }
+        }
+        if (times.length < 2) return;
+        var t0 = times[0], span = times[times.length - 1] - t0;
+        var opts = {duration: span, easing: 'linear', fill: 'forwards'}, anims = [];
+        try {
+            for (b = 0; b <= this.n; b++) {
+                var frames = [];
+                for (i = 0; i < times.length; i++) {
+                    var src = this.live[from[i] >> 10], at = from[i] & 1023;
+                    var offset = i === times.length - 1 ? 1 : (times[i] - t0) / span;
+                    frames.push(b < this.n ? {offset: offset, transform: src.keys[b][at].transform}
+                        : {offset: offset, opacity: src.glowKeys[at].opacity});
+                }
+                anims.push((b < this.n ? this.bars[b] : this.glow).animate(frames, opts));
+            }
+        } catch (e) {
+            for (i = 0; i < anims.length; i++) anims[i].cancel();
+            return;
+        }
+        for (i = 0; i < anims.length; i++) anims[i].startTime = t0;
+        this.solo = anims;
+    };
+
+    // Switch the way the pieces are handed over, keeping those already worked out.
+    Viz.prototype.setMode = function (mode) {
+        mode = mode === 'pieces' ? 'pieces' : 'solo';
+        if (mode === this.mode) return;
+        this.cancelAll();
+        this.mode = mode;
+        if (mode === 'pieces') for (var p = 0; p < this.live.length; p++) this.animatePiece(this.live[p]);
+        else this.build();
+    };
+
+    Viz.prototype.cancelAll = function () {
+        var i;
+        for (var p = 0; p < this.live.length; p++) {
+            for (i = 0; i < this.live[p].anims.length; i++) this.live[p].anims[i].cancel();
+            this.live[p].anims = [];
+        }
+        for (i = 0; i < this.solo.length; i++) this.solo[i].cancel();
+        this.solo = [];
     };
 
     // A piece is done with once the next one has begun: cancel it (it holds its last frame until then).
@@ -214,10 +291,7 @@
         var glowKeys = [{opacity: opacity(this.glowShown)}, {opacity: opacity(0)}];
         for (b = 0; b < this.n; b++) this.shown[b] = 0;
         this.glowShown = 0;
-        this.play(start, REST_MS, keys, glowKeys);
-        this.live[this.live.length - 1].rest = true;
-        this.stats.segments--;                                      // not audio: keep it out of the numbers
-        if (start < now) this.stats.late--;
+        this.play(start, REST_MS, keys, glowKeys, true);
     };
 
     // A few times a second from the page: tidy up, and settle the bars when the audio has stopped coming.
@@ -229,7 +303,7 @@
 
     Viz.prototype.takeStats = function () {
         var s = this.stats;
-        this.stats = {segments: 0, late: 0};
+        this.stats = {segments: 0, late: 0, slack: null};
         return s;
     };
 

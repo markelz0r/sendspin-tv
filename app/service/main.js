@@ -206,7 +206,8 @@ function logStats(m) {
     var lead = leadMinMs;
     leadMinMs = null;
     if (!m.chunks && !late) return;
-    log.add('screen: timer ' + m.fps + '/s, longest gap ' + m.gapMs + ' ms, bar pieces ' + m.pieces + ' (late ' + m.piecesLate + '), chunks ' + m.chunks + ', late ' + m.late + ' (service ' + late +
+    log.add('screen: timer ' + m.fps + '/s, longest gap ' + m.gapMs + ' ms, bars ' + (m.viz || '-') + ', pieces ' + m.pieces + ' (late ' + m.piecesLate +
+        ', slack ' + (m.slackMs == null ? '-' : m.slackMs) + ' ms), chunks ' + m.chunks + ', late ' + m.late + ' (service ' + late +
         '), resyncs ' + m.resyncs + ', lead ' + (lead === null ? '-' : Math.round(lead)) + ' ms (screen ' + m.leadMs + '), err ' + m.errMs +
         ' ms, rate ' + m.rate + ', ctx ' + m.ctx + ', page ' + m.view + cpuLine());
 }

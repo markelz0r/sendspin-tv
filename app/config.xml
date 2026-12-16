@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://sendspintv.local" version="0.1.4" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://sendspintv.local" version="0.1.7" viewmodes="maximized">
     <tizen:application id="sendspintv.app" package="sendspintv" required_version="3.0"/>
     <author>markelz0r</author>
     <content src="index.html"/>

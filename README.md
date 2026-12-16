@@ -28,7 +28,8 @@ plugin pointed at it, an iPhone sees **Samsung TV | Music Assistant** in its Air
 - **no remote needed**: the screen opens by itself when music starts and closes two minutes after it stops or pauses,
   so the TV goes back to what was on;
 - **remote keys while it plays**: OK or ⏯ pauses and resumes, ◀ ▶ skip, Back closes the screen. Pause and skip reach
-  sources that allow them; an AirPlay sender does not take commands back;
+  sources that allow them; an AirPlay sender does not take commands back. ▲ ▼ switch between the two ways of
+  drawing the spectrum (see below), for comparing them on a TV;
 - **Music Assistant's volume, mute and static delay**, kept across restarts.
 
 The on-screen labels (pause, connection hints) are in Russian; they are a handful of strings in `app/app.js` and
@@ -73,10 +74,15 @@ screen never draws frame by frame from JavaScript:
 - **the spectrum and the glow** are worked out ahead of time. The audio reaches the TV about a second before it is
   heard, so `app/viz.js` runs its own FFT over that PCM (30 frames per second of audio). It hands each half second
   to the compositor as Web Animations, starting at the moment the audio plays. The compositor interpolates them at the
-  screen's frame rate, whatever the page thread is doing.
+  screen's frame rate, whatever the page thread is doing;
+- **one animation per bar**: Chrome hands an animation to the compositor only when it is the element's one running
+  animation of that property. So each new half second replaces a bar's animation with one that carries on from the
+  same frames, rather than adding a second one. Laying pieces on top of each other looks the same, but the page thread
+  then draws every frame, and its stalls show as hitches. That older way is kept behind ▼ on the remote, ▲ is the
+  default.
 
-The service logs one line every 5 seconds while music plays, with the network lead, late chunks, animation pieces and
-the CPU of each of the screen's threads. This is what showed where the time went.
+The service logs one line every 5 seconds while music plays, with the network lead, late chunks, animation pieces (and
+how much time was left before each arrived) and the CPU of each of the screen's threads. This is what showed where the time went.
 
 ## Install
 
