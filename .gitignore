@@ -1,0 +1,11 @@
+# build output and signed packages
+dist/
+*.wgt
+*.tpk
+
+# local runs of the service on a PC (settings and log)
+.data/
+
+node_modules/
+.DS_Store
+Thumbs.db

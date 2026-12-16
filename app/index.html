@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sendspin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg" id="bgA"></div>
+  <div class="bg" id="bgB"></div>
+
+  <section class="screen" id="np">
+    <div class="artwrap">
+      <div class="glow" id="glow"></div>
+      <div class="art">
+        <div class="ph" id="ph">&#9834;</div>
+        <img id="imgA" alt=""><img id="imgB" alt="">
+      </div>
+    </div>
+    <div class="meta">
+      <div class="source" id="source"></div>
+      <div class="title" id="title"></div>
+      <div class="artist" id="artist"></div>
+      <div class="album" id="album"></div>
+      <div class="prog">
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div class="times"><span id="cur">0:00</span><span class="state" id="stateLabel">&#10074;&#10074;&nbsp; пауза</span><span id="rem">-0:00</span></div>
+      </div>
+      <div class="spec" id="spec"></div>
+    </div>
+    <div class="corner" id="cornerClock"></div>
+  </section>
+
+  <section class="screen" id="idle">
+    <div class="clockwrap" id="clockwrap">
+      <div class="bigclock" id="bigclock"></div>
+      <div class="date" id="date"></div>
+      <div class="hint" id="hint"><span id="hintLead">Music Assistant &rarr; </span><b id="playerName">Samsung TV</b></div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Samsung's TV APIs (screen saver off while music plays); the path is resolved only on the TV. -->
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <script src="player.js"></script>
+  <script src="viz.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

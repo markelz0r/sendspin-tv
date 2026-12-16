@@ -1,0 +1,101 @@
+/* Written for the TV's Chromium 69: no inset, aspect-ratio, min()/clamp(), flex gap or backdrop-filter. */
+:root {
+  --accent: 255, 255, 255;
+  --ink: #f4f1ec;
+  --dim: rgba(244, 241, 236, .62);
+  --faint: rgba(244, 241, 236, .38);
+  --art: 56vh;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden; cursor: none;
+  background: #0a0a0c; color: var(--ink);
+  font-family: "SamsungOneUI", "Samsung Sans", "Roboto", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The TV's compositor is slow and short of memory: every full-screen layer and every element that changes each frame costs
+   frames, and a CSS filter is redrawn on every frame. So: no filters; the backdrop (cover, blur and vignette) is one small
+   canvas image made once per track (app.js backdrop()); everything that moves is a transform or an opacity on a layer of its
+   own, moved by a CSS transition, so the compositor animates it without the page's slow thread; and whatever is faded out
+   is also made invisible, so the TV stops drawing it. */
+
+/* ---------- backdrop, cross-faded ---------- */
+.bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+      background-size: cover; background-position: center;
+      opacity: 0; visibility: hidden; transition: opacity 1.6s ease, visibility 0s linear 1.6s; }
+.bg.show { opacity: 1; visibility: visible; transition: opacity 1.6s ease, visibility 0s; }
+
+.screen { position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+          opacity: 0; visibility: hidden; transition: opacity .9s ease, visibility 0s linear .9s; }
+.screen.on { opacity: 1; visibility: visible; transition: opacity .9s ease, visibility 0s; }
+
+/* ---------- now playing ---------- */
+#np { display: -webkit-box; display: flex; align-items: center; padding: 0 8vw; }
+/* the cover sits on a soft glow of its own colour that breathes with the music: a gradient, not a blur, and only its
+   opacity changes, which the TV does without redrawing it */
+.artwrap { -webkit-flex: none; flex: none; position: relative; width: var(--art); height: var(--art); margin-right: 6vw; }
+.glow { position: absolute; top: -24%; right: -24%; bottom: -24%; left: -24%;
+        background: radial-gradient(closest-side, rgba(var(--accent), .95) 42%, rgba(var(--accent), .38) 66%,
+                    rgba(var(--accent), .1) 84%, rgba(var(--accent), 0) 100%);
+        opacity: 0; will-change: opacity; }
+.art { width: 100%; height: 100%;
+       border-radius: 1.4vh; overflow: hidden; position: relative;
+       box-shadow: 0 3vh 8vh rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06);
+       transition: opacity .8s ease, transform .8s ease; }
+.art img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+           opacity: 0; transition: opacity 1s ease; }
+.art img.show { opacity: 1; }
+.art .ph { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
+           font-size: 18vh; color: rgba(255,255,255,.35);
+           background: linear-gradient(135deg, rgba(var(--accent), .55), rgba(20,20,28,.9)); transition: opacity 1s; }
+.paused .art { opacity: .7; transform: scale(.97); }
+
+.meta { -webkit-flex: 1; flex: 1; min-width: 0; }
+.source { font-size: 2.2vh; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-bottom: 2.4vh;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { font-size: 6.4vh; font-weight: 650; line-height: 1.16; letter-spacing: -.02em; padding-bottom: .06em;
+         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.artist { margin-top: 1.6vh; font-size: 3.7vh; font-weight: 450; color: var(--dim);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.album { margin-top: .6vh; font-size: 2.7vh; color: var(--faint);
+         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.prog { margin-top: 6vh; max-width: 62vw; }
+.bar { height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.16); overflow: hidden; }
+/* app.js runs the fill as one linear transition to the end of the track */
+.fill { height: 100%; width: 100%; border-radius: 1vh; transform-origin: 0 50%; transform: scaleX(0);
+        background: linear-gradient(90deg, rgba(var(--accent), .95), rgba(255,255,255,.95)); will-change: transform; }
+.times { display: flex; justify-content: space-between; align-items: center; margin-top: 1.4vh;
+         font-size: 2.3vh; color: var(--faint); font-variant-numeric: tabular-nums;
+         will-change: transform; }   /* its own small layer: the seconds ticking redraw only this */
+.state { font-size: 2.3vh; letter-spacing: .08em; text-transform: uppercase; color: var(--dim);
+         opacity: 0; transition: opacity .6s; }
+.paused .state { opacity: 1; }
+.noprog .prog { visibility: hidden; }
+
+/* spectrum under the timeline: thin rounded bars, smoothed (fast rise, slow fall); viz.js moves them (and the glow) with
+   Web Animations worked out ahead from the audio, which the compositor plays at the screen's frame rate */
+.spec { display: flex; align-items: flex-end; height: 6vh; margin-top: 4vh; max-width: 62vw; opacity: .75;
+        transition: opacity .8s ease; }
+.spec i { display: block; -webkit-flex: 1; flex: 1; height: 100%; margin-right: .7vw; border-radius: .5vh;
+          background: linear-gradient(0deg, rgba(var(--accent), .95), rgba(255,255,255,.8));
+          transform-origin: 50% 100%; transform: scaleY(.04); will-change: transform; }
+.spec i:last-child { margin-right: 0; }
+.paused .spec, .noprog .spec { opacity: .35; }
+
+.corner { position: fixed; top: 4.5vh; right: 5vw; font-size: 2.4vh; color: var(--faint);
+          font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.toast { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%) translateY(2vh); opacity: 0;
+         padding: 1.4vh 3vh; border-radius: 4vh; background: rgba(0,0,0,.55); color: var(--ink);
+         font-size: 2.4vh; transition: opacity .4s, transform .4s; white-space: nowrap; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- idle clock ---------- */
+#idle { display: flex; align-items: center; justify-content: center; }
+.clockwrap { text-align: center; transition: transform 4s ease-in-out, opacity 3s ease; }
+.bigclock { font-size: 19vh; font-weight: 200; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.date { margin-top: 2.2vh; font-size: 3.2vh; color: var(--dim); font-weight: 350; }
+.hint { margin-top: 5vh; font-size: 2.2vh; color: var(--faint); letter-spacing: .04em; }
+.hint b { color: var(--dim); font-weight: 500; }
+.sleepy .clockwrap { opacity: .35; }
